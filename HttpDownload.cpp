@@ -2,10 +2,12 @@
 // Created by tanwei on 19-2-23.
 //
 #include <cstdio>
+#include <algorithm>
 #include <iostream>
 #include <limits>
 #include <new>
 #include <thread>
+#include <vector>
 #include "HttpDownload.h"
 
 static char ascii_lower(char value)
@@ -32,6 +34,7 @@ static bool safe_file_name(const std::string &value)
 HttpDownload::HttpDownload(const string& url, const string& downloadPath, const unsigned int& threadNum) {
     this->url = url;
     this->threadNums = threadNum;
+    if (curlHandle == nullptr) return;
     curl_easy_setopt(curlHandle, CURLOPT_URL, this->url.c_str());
     initFileName();
     string realPath = downloadPath + fileName;
@@ -43,7 +46,10 @@ HttpDownload::HttpDownload(const string& url, const string& downloadPath, const 
 }
 
 bool HttpDownload::multiThreadDownload() {
-    thread threads[threadNums];
+    if (threadNums == 0 || downloadFileHandle == nullptr) {
+        cout << "invalid download configuration..." << endl;
+        return false;
+    }
     fileSize = getFileSize();
 
     if (fileSize <= 0)
@@ -53,27 +59,23 @@ bool HttpDownload::multiThreadDownload() {
     }
     cout << "fileSize:"<<fileSize<<endl;
 
-    long partSize = fileSize / threadNums;
+    // Keep every worker's inclusive range non-empty and cover the remainder
+    // without allocating a thread slot beyond workerCount.
+    const unsigned int workerCount = static_cast<unsigned int>(std::min<unsigned long long>(
+        threadNums, static_cast<unsigned long long>(fileSize)));
+    const long long partSize = fileSize / workerCount;
+    const long long remainder = fileSize % workerCount;
+    vector<thread> threads;
+    threads.reserve(workerCount);
+    long long nextStart = 0;
 
-    for (int i = 0; i <= threadNums; i++)
+    for (unsigned int i = 0; i < workerCount; ++i)
     {
         auto *threadData = new ThreadData ();
-
-        if (i < threadNums)
-        {
-            threadData->startPos = i * partSize;
-            threadData->endPos = (i + 1) * partSize - 1;
-        }
-        else
-        {
-            if (fileSize % threadNums != 0)
-            {
-                threadData->startPos = i * partSize;
-                threadData->endPos = fileSize - 1;
-            }
-            else
-                break;
-        }
+        const long long length = partSize + (static_cast<long long>(i) < remainder ? 1 : 0);
+        threadData->startPos = nextStart;
+        threadData->endPos = nextStart + length - 1;
+        nextStart = threadData->endPos + 1;
 
         CURL *curl = curl_easy_init ();
 
@@ -91,14 +93,13 @@ bool HttpDownload::multiThreadDownload() {
         curl_easy_setopt (curl, CURLOPT_LOW_SPEED_TIME, 5L);
         curl_easy_setopt (curl, CURLOPT_RANGE, range);
 
-        threads[i] = thread(executeThread, threadData);
+        threads.emplace_back(executeThread, threadData);
     }
 
-    for (int i = 0; i < threadNums; ++i) {
-        threads[i].join();
-    }
+    for (thread &worker : threads) worker.join();
 
     fclose (downloadFileHandle);
+    downloadFileHandle = nullptr;
 
     cout << "download succeed!" << endl;
     return true;
@@ -112,6 +113,7 @@ HttpDownload::~HttpDownload() {
 
 
 void HttpDownload::initFileName() {
+    if (curlHandle == nullptr) return;
     curl_easy_setopt(curlHandle, CURLOPT_URL, url.c_str());
     curl_easy_setopt(curlHandle, CURLOPT_HEADERFUNCTION, parseHeader);
     curl_easy_setopt(curlHandle, CURLOPT_HEADERDATA, &fileName);

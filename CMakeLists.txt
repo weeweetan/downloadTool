@@ -40,4 +40,12 @@ if(BUILD_TESTING)
         set_tests_properties(header-${case} PROPERTIES TIMEOUT 15
             FAIL_REGULAR_EXPRESSION "AddressSanitizer;UndefinedBehaviorSanitizer;runtime error:;LeakSanitizer")
     endforeach()
+
+    add_executable(test-download tests/test_download.cpp HttpDownload.cpp)
+    target_link_libraries(test-download PRIVATE download_base)
+    foreach(case non-divisible zero-workers)
+        add_test(NAME download-${case} COMMAND test-download ${case})
+        set_tests_properties(download-${case} PROPERTIES TIMEOUT 15
+            FAIL_REGULAR_EXPRESSION "AddressSanitizer;UndefinedBehaviorSanitizer;runtime error:;LeakSanitizer")
+    endforeach()
 endif()

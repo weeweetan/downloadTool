@@ -6,18 +6,18 @@
 #include <limits>
 #include "Download.h"
 static mutex writeMutex;
-Download::Download() {
-    curlHandle = curl_easy_init();
-}
+Download::Download()
+    : curlHandle(curl_easy_init()), url(), fileName(), fileSize(0), downloadFileHandle(nullptr) {}
 
 Download::~Download() {
     cout<<"~Download"<< endl;
-    curl_easy_cleanup(curlHandle);
+    if (curlHandle != nullptr) curl_easy_cleanup(curlHandle);
 }
 
 bool Download::multiThreadDownload() { return false; }
 
 long long Download::getFileSize() {
+    if (curlHandle == nullptr) return -1;
     double FileLength = 0;
     curl_easy_setopt (curlHandle, CURLOPT_URL, url.c_str());
     curl_easy_setopt (curlHandle, CURLOPT_HEADER, 1);
