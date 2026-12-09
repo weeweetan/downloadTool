@@ -38,7 +38,7 @@ static std::string read_file(FILE *file)
 static void test_bytes()
 {
     auto file = temporary_file("..........");
-    ThreadData data = {nullptr, file.get(), 2, 7};
+    ThreadData data = {nullptr, file.get(), 2, 7, CURLE_FAILED_INIT};
     char first[] = "abcd", second[] = "ef";
     CHECK(Download::writeData(first, 2, 2, &data) == 4);
     CHECK(data.startPos == 6);
@@ -50,7 +50,7 @@ static void test_bytes()
 static void test_boundary()
 {
     auto file = temporary_file(".......");
-    ThreadData data = {nullptr, file.get(), 2, 2};
+    ThreadData data = {nullptr, file.get(), 2, 2, CURLE_FAILED_INIT};
     char value = 'Z';
     CHECK(Download::writeData(&value, 1, 1, &data) == 1);
     CHECK(data.startPos == 3);
@@ -62,7 +62,7 @@ static void test_boundary()
 static void test_overrun()
 {
     auto file = temporary_file("guarded");
-    ThreadData data = {nullptr, file.get(), 1, 3};
+    ThreadData data = {nullptr, file.get(), 1, 3, CURLE_FAILED_INIT};
     char values[] = "1234";
     CHECK(Download::writeData(values, 1, 4, &data) == 0);
     CHECK(data.startPos == 1);
@@ -72,7 +72,7 @@ static void test_overrun()
 static void test_invalid()
 {
     auto file = temporary_file("safe");
-    ThreadData data = {nullptr, file.get(), 0, 3};
+    ThreadData data = {nullptr, file.get(), 0, 3, CURLE_FAILED_INIT};
     char value = 'X';
     CHECK(Download::writeData(&value, 2, std::numeric_limits<size_t>::max(), &data) == 0);
     CHECK(Download::writeData(&value, 1, 1, nullptr) == 0);
@@ -85,7 +85,7 @@ static void test_invalid()
     data.startPos = data.endPos = LLONG_MAX;
     CHECK(Download::writeData(&value, 1, 1, &data) == 0);
     CHECK(data.startPos == LLONG_MAX);
-    data = {nullptr, nullptr, 0, 3};
+    data = {nullptr, nullptr, 0, 3, CURLE_FAILED_INIT};
     CHECK(Download::writeData(&value, 1, 1, &data) == 0);
     CHECK(read_file(file.get()) == "safe");
 }
@@ -95,7 +95,7 @@ static void test_empty()
     CHECK(Download::writeData(nullptr, 0, 1, nullptr) == 0);
     CHECK(Download::writeData(nullptr, 1, 0, nullptr) == 0);
     auto file = temporary_file("same");
-    ThreadData data = {nullptr, file.get(), 0, 3};
+    ThreadData data = {nullptr, file.get(), 0, 3, CURLE_FAILED_INIT};
     CHECK(Download::writeData(nullptr, 0, 0, &data) == 0);
     CHECK(data.startPos == 0);
     CHECK(read_file(file.get()) == "same");
@@ -107,7 +107,7 @@ static void test_seek_error()
     CHECK(pipe(descriptors) == 0);
     File file(fdopen(descriptors[1], "wb"), std::fclose);
     CHECK(file != nullptr);
-    ThreadData data = {nullptr, file.get(), 0, 3};
+    ThreadData data = {nullptr, file.get(), 0, 3, CURLE_FAILED_INIT};
     char value = 'X';
     CHECK(Download::writeData(&value, 1, 1, &data) == 0);
     CHECK(data.startPos == 0);
@@ -125,7 +125,7 @@ static void test_write_error()
     const int removed = unlink(path), closed = close(descriptor);
     CHECK(file != nullptr && removed == 0 && closed == 0);
     CHECK(std::fseek(file.get(), 0, SEEK_SET) == 0);
-    ThreadData data = {nullptr, file.get(), 0, 3};
+    ThreadData data = {nullptr, file.get(), 0, 3, CURLE_FAILED_INIT};
     char value = 'X';
     CHECK(Download::writeData(&value, 1, 1, &data) == 0);
     CHECK(std::ferror(file.get()) != 0);
@@ -136,8 +136,8 @@ static void test_concurrent()
 {
     auto file = temporary_file();
     const long long length = 2048;
-    ThreadData left = {nullptr, file.get(), 0, length - 1};
-    ThreadData right = {nullptr, file.get(), length, 2 * length - 1};
+    ThreadData left = {nullptr, file.get(), 0, length - 1, CURLE_FAILED_INIT};
+    ThreadData right = {nullptr, file.get(), length, 2 * length - 1, CURLE_FAILED_INIT};
     auto write_range = [](ThreadData *data, char value) {
         char block[8];
         std::memset(block, value, sizeof block);

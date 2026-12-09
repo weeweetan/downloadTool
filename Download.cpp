@@ -58,12 +58,14 @@ size_t Download::writeData(void *ptr, size_t size, size_t count, void *threadDat
 }
 
 void Download::executeThread(void *arg) {
-    auto *threadData = (ThreadData *) arg;
-
-    curl_easy_perform (threadData->curlHandle);
-    curl_easy_cleanup (threadData->curlHandle);
-    delete threadData;
-
-
+    auto *threadData = static_cast<ThreadData *>(arg);
+    if (threadData == nullptr) return;
+    if (threadData->curlHandle == nullptr) {
+        threadData->transferResult = CURLE_FAILED_INIT;
+        return;
+    }
+    threadData->transferResult = curl_easy_perform(threadData->curlHandle);
+    curl_easy_cleanup(threadData->curlHandle);
+    threadData->curlHandle = nullptr;
 }
 

@@ -66,18 +66,27 @@ bool HttpDownload::multiThreadDownload() {
     const long long partSize = fileSize / workerCount;
     const long long remainder = fileSize % workerCount;
     vector<thread> threads;
+    vector<ThreadData *> workerData;
     threads.reserve(workerCount);
+    workerData.reserve(workerCount);
     long long nextStart = 0;
+    bool success = true;
 
     for (unsigned int i = 0; i < workerCount; ++i)
     {
         auto *threadData = new ThreadData ();
+        threadData->transferResult = CURLE_FAILED_INIT;
         const long long length = partSize + (static_cast<long long>(i) < remainder ? 1 : 0);
         threadData->startPos = nextStart;
         threadData->endPos = nextStart + length - 1;
         nextStart = threadData->endPos + 1;
 
         CURL *curl = curl_easy_init ();
+        if (curl == nullptr) {
+            delete threadData;
+            success = false;
+            continue;
+        }
 
         threadData->curlHandle = curl;
         threadData->fileHandle = downloadFileHandle;
@@ -93,14 +102,26 @@ bool HttpDownload::multiThreadDownload() {
         curl_easy_setopt (curl, CURLOPT_LOW_SPEED_TIME, 5L);
         curl_easy_setopt (curl, CURLOPT_RANGE, range);
 
+        workerData.push_back(threadData);
         threads.emplace_back(executeThread, threadData);
     }
 
     for (thread &worker : threads) worker.join();
+    for (ThreadData *threadData : workerData) {
+        if (threadData->transferResult != CURLE_OK ||
+            threadData->startPos != threadData->endPos + 1) {
+            success = false;
+        }
+        delete threadData;
+    }
 
     fclose (downloadFileHandle);
     downloadFileHandle = nullptr;
 
+    if (!success) {
+        cout << "download failed!" << endl;
+        return false;
+    }
     cout << "download succeed!" << endl;
     return true;
 }
