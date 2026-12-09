@@ -15,6 +15,7 @@ typedef struct ThreadData {
     FILE *fileHandle;
     long long startPos; // Next byte to write; endPos + 1 after completion.
     long long endPos;   // Inclusive end of this thread's assigned range.
+    CURLcode transferResult; // Result from curl_easy_perform in executeThread.
 } ThreadData;
 
 class Download {
@@ -45,6 +46,7 @@ public:
      * @function executeThread
      * @description 执行curl函数
      * @param arg ThreadData类型指针
+     * @note 调用者在线程结束后负责释放 ThreadData，并可检查 transferResult。
      */
     static void executeThread(void *arg);
 protected:

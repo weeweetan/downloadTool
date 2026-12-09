@@ -67,11 +67,31 @@ static void test_zero_workers()
     remove_directory(output_directory, output);
 }
 
+static void test_worker_error()
+{
+    const std::string source_directory = temporary_directory("download-error-source");
+    const std::string source = source_directory + "/missing.bin";
+    const std::string url = "file://" + source;
+    FILE *file = std::tmpfile();
+    CHECK(file != nullptr);
+    ThreadData data = {curl_easy_init(), file, 0, 3, CURLE_FAILED_INIT};
+    CHECK(data.curlHandle != nullptr);
+    CHECK(curl_easy_setopt(data.curlHandle, CURLOPT_URL, url.c_str()) == CURLE_OK);
+    CHECK(curl_easy_setopt(data.curlHandle, CURLOPT_WRITEFUNCTION, Download::writeData) == CURLE_OK);
+    CHECK(curl_easy_setopt(data.curlHandle, CURLOPT_WRITEDATA, &data) == CURLE_OK);
+    Download::executeThread(&data);
+    CHECK(data.transferResult != CURLE_OK);
+    CHECK(data.curlHandle == nullptr);
+    CHECK(std::fclose(file) == 0);
+    CHECK(rmdir(source_directory.c_str()) == 0);
+}
+
 int main(int argc, char **argv)
 {
     CHECK(argc == 2);
     if (std::string(argv[1]) == "non-divisible") test_non_divisible_ranges();
     else if (std::string(argv[1]) == "zero-workers") test_zero_workers();
+    else if (std::string(argv[1]) == "worker-error") test_worker_error();
     else CHECK(false);
     return EXIT_SUCCESS;
 }
